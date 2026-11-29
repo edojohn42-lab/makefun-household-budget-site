@@ -24,6 +24,32 @@ import { APP_PATH_MAX_BYTES, DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+// ---- The Hearth Ledger: preflight, written for this entry ----
+// The starter copied app/ and screenshots/ on trust and only failed later, inside buildDossier, when a
+// file was missing or oversized. This entry checks its own deliverable first: the page a browser opens
+// must exist and be non-empty, and screenshots/ must hold between one and four PNG or JPEG images, each
+// no larger than the dossier cap of 256 KiB. A failure here names the offending path plainly, before a
+// single byte is copied, so a broken hand-in never reaches the grader half-copied.
+function preflightEntry(root: string): void {
+  const problems: string[] = [];
+  const indexPath = join(root, 'app', 'index.html');
+  if (!existsSync(indexPath)) problems.push('app/index.html is missing');
+  else if (lstatSync(indexPath).size === 0) problems.push('app/index.html is empty');
+  const shotsDir = join(root, 'screenshots');
+  if (!existsSync(shotsDir)) problems.push('screenshots/ is missing');
+  else {
+    const shots = readdirSync(shotsDir).filter((name) => /\.(png|jpe?g)$/i.test(name)).sort();
+    if (shots.length === 0) problems.push('screenshots/ holds no PNG or JPEG image');
+    if (shots.length > 4) problems.push(`screenshots/ holds ${shots.length} images (max 4)`);
+    for (const name of shots) {
+      const bytes = lstatSync(join(shotsDir, name)).size;
+      if (bytes > 262144) problems.push(`screenshots/${name} is ${bytes} bytes (max 262144)`);
+    }
+  }
+  if (problems.length > 0) throw new Error(`The Hearth Ledger preflight failed: ${problems.join('; ')}`);
+}
+preflightEntry(here);
+
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'app'), join(out, 'app'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
